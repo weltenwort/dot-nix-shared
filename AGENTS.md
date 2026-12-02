@@ -31,6 +31,7 @@ dot-nix-shared (this repo)
 - **The shared flake owns the `llm-agents` (numtide/llm-agents.nix) dependency.** Fast-moving AI tools (claude-code, opencode, herdr, skills, nono, paseo) come from it instead of nixpkgs. Modules that need it are written as `{ inputs }: { pkgs, ... }: { ... }` and wired in `flake.nix` via `import ./home-manager-modules/<name>.nix { inherit inputs; }`. The input intentionally does not follow `nixpkgs` so binaries from `cache.numtide.com` are usable.
 - **opencode is OpenCode 2.** llm-agents.nix's `opencode` is still 1.x; 2.x is the separate `opencode2` package with a `bin/opencode2` binary. `packages/opencode.nix` adds a `bin/opencode` symlink and keeps an `opencode-<version>` name/`mainProgram = "opencode"`, so the command name stays `opencode` and home-manager's `programs.opencode` writes the 2.x config format (it switches on the package version). Do not go back to `llmPkgs.opencode` without meaning to downgrade to 1.x.
 - **paseo is installed wrapped.** `packages/paseo.nix` prefixes PATH of `paseo`/`paseo-server` with the package's own `paseo.nodejs` so the daemon can run plugin `npm` builds. After switching from an unwrapped paseo, a running daemon must be stopped (`paseo daemon stop`) and started from the wrapped CLI; `paseo daemon restart` keeps the old environment.
+- **paseo daemon can run as a systemd user service.** `homeModules.paseo` declares `systemd.user.services.paseo` (running `paseo daemon run`) behind `custom.paseo.daemon.enable` (default `false`); add PATH entries with `custom.paseo.daemon.extraPath`. No platform guard: an assertion on `config.systemd.user.enable` rejects enabling it where systemd user services are unavailable. A changed unit makes `home-manager switch` restart the daemon, which kills every agent and terminal it hosts. So the service runs `${config.home.profileDirectory}/bin/paseo`, not a store path, and the paseo version reaches the unit text only through `X-Restart-Triggers`, controlled by `custom.paseo.daemon.restartOnUpgrade` (default `true`). With it `false`, the unit must stay stable across paseo upgrades and upgrades need a manual `systemctl --user restart paseo`.
 
 ## File Layout
 
@@ -47,7 +48,7 @@ home-manager-modules/
   nix.nix                              # Nix tooling (nh, nix-flake-update-hydra wrapper)
   nix-flake-update-hydra.sh            # Script backing nix-flake-update-hydra: `nix flake update` with nixpkgs inputs pinned to latest hydra-built channel revision
   opencode.nix                         # OpenCode 2 + skills + nono (llm-agents.nix), installs packages/opencode.nix
-  paseo.nix                            # Paseo agent orchestration CLI/daemon (llm-agents.nix), installs packages/paseo.nix
+  paseo.nix                            # Paseo agent orchestration CLI/daemon (llm-agents.nix), installs packages/paseo.nix, opt-in daemon systemd user service
   python.nix                           # Python interpreter, uv, pipx
   shell.nix                            # Fish, eza, starship, fzf, bat, ripgrep, fd, direnv
   ssh.nix                              # Base SSH config (enableDefaultConfig=false, lima/terraform includes)
